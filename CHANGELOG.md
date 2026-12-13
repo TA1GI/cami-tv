@@ -1,5 +1,11 @@
 # Değişiklik Günlüğü
 
+## v1.0.27 (2026-12-13)
+### Android TV Kalite Yönergeleri Uyumu (Banner ve Yuvarlak Simge Düzeltmesi)
+- **Tam Boyutlu TV Banner (`drawable-xhdpi/banner.png`):** Şeffaf/XML katmanlı eski `banner.xml` kaldırılarak Android TV kalite yönergelerine uygun, opak (`RGB`), tam boyutlu `320×180` piksel `banner.png` oluşturuldu.
+- **Uyarlanabilir (Adaptive) ve Dairesel Simge (`mipmap-anydpi-v26`):** Google TV ve Android TV başlatıcılarındaki dairesel kırpma sorununu gidermek için uyarlanabilir simge mimarisi (`ic_launcher_background`, `ic_launcher_foreground`) ve güvenli alan (`66dp`) içinde ortalanmış dairesel madalyon ikon seti eklendi.
+- **Sürüm Güncellemesi:** Tüm sürüm sabitleri (`build.gradle` versionCode: 30, versionName: `1.0.27`, `ScreenBridge.kt`, `settings.html`, `sw.js`) `1.0.27` olarak senkronize edildi.
+
 ## v1.0.26 (2026-11-25)
 ### Günün Duası Türkçe Anlamı (Meali) Entegrasyonu
 - **Dua Slaytında Türkçe Anlam (Meal):** Günün duası slaytına Arapça metin ve Türkçe okunuşunun ardından tam ve net Türkçe meali (`slide.data.anlam`) eklendi.

@@ -33,7 +33,7 @@ class ScreenBridge(private val activity: Activity) {
     fun isAvailable(): Boolean = true
 
     @JavascriptInterface
-    fun getVersion(): String = "1.0.26"
+    fun getVersion(): String = "1.0.27"
 
     // ─── Otomatik Başlatma (Boot) ──────────────────────────
 
