@@ -36,11 +36,25 @@ const PowerManager = (() => {
         _todayPT = todayPrayerTimes;
     }
 
+    function hasKeepBrightPoster() {
+        if (typeof CarouselManager === 'undefined' || typeof CarouselManager.getCurrentSlide !== 'function') {
+            return false;
+        }
+        const slide = CarouselManager.getCurrentSlide();
+        return !!(slide && (slide.type === 'afis' || slide.type === 'tam-ekran-afis') && slide.data?.karartmaEngelle);
+    }
+
     // ──────────────────────────────────────────────────────
-    // Ana kontrol fonksiyonu (her dk çağrılır)
+    // Ana kontrol fonksiyonu (her dk ve slayt geçişinde çağrılır)
     // ──────────────────────────────────────────────────────
     function check() {
         if (!_settings) return;
+
+        // O an ekranda gösterilen slayt "ekran kararmasını durdur" işaretli bir afiş ise tam parlak tut
+        if (hasKeepBrightPoster()) {
+            turnOn();
+            return;
+        }
 
         const mod = _settings.gucMod;
 

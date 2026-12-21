@@ -30,7 +30,7 @@ function initSettingsPage() {
                 if (appVer) versionEl.textContent = 'v' + appVer;
             } catch (e) {}
         } else {
-            versionEl.textContent = 'v1.0.27';
+            versionEl.textContent = 'v1.0.28';
         }
     }
 
@@ -213,6 +213,85 @@ function initSettingsPage() {
     setCheck('s-goster-hava', settings.gosterHavaDurumu);
 
     // ──────────────────────────────────────────────────────
+    // UYGULAMA LOGOSU (SOL ÜST)
+    // ──────────────────────────────────────────────────────
+    function resolveMediaUrl(url) {
+        if (!url) return '';
+        if (url.startsWith('/data/') || url.startsWith('/storage/')) {
+            return 'file://' + url;
+        }
+        return url;
+    }
+
+    const logoModuEl = document.getElementById('s-logo-modu');
+    const logoOzelAyarlari = document.getElementById('logo-ozel-ayarlari');
+    const logoOnizleme = document.getElementById('logo-onizleme');
+    const btnLogoSec = document.getElementById('btn-logo-sec');
+    const logoDosya = document.getElementById('s-logo-dosya');
+    const btnLogoKaldir = document.getElementById('btn-logo-kaldir');
+
+    function updateLogoSectionVisibility() {
+        const isOzel = logoModuEl?.value === 'ozel';
+        if (logoOzelAyarlari) logoOzelAyarlari.style.display = isOzel ? 'block' : 'none';
+    }
+
+    if (logoModuEl) {
+        setVal('s-logo-modu', settings.logoModu || (settings.camiLogo ? 'ozel' : 'varsayilan'));
+        updateLogoSectionVisibility();
+        logoModuEl.addEventListener('change', () => {
+            updateLogoSectionVisibility();
+            markDirty();
+        });
+    }
+
+    if (settings.camiLogo && logoOnizleme) {
+        logoOnizleme.style.backgroundImage = `url(${resolveMediaUrl(settings.camiLogo)})`;
+    }
+
+    if (btnLogoSec) {
+        btnLogoSec.addEventListener('click', () => logoDosya?.click());
+    }
+
+    if (logoDosya) {
+        logoDosya.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 256;
+                    const ratio = Math.min(maxDim / img.width, maxDim / img.height, 1);
+                    const w = Math.max(1, Math.round(img.width * ratio));
+                    const h = Math.max(1, Math.round(img.height * ratio));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    const dataUrl = canvas.toDataURL('image/png');
+                    settings.camiLogo = dataUrl;
+                    if (logoModuEl) logoModuEl.value = 'ozel';
+                    if (logoOnizleme) logoOnizleme.style.backgroundImage = `url(${dataUrl})`;
+                    updateLogoSectionVisibility();
+                    markDirty();
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    if (btnLogoKaldir) {
+        btnLogoKaldir.addEventListener('click', () => {
+            settings.camiLogo = '';
+            if (logoOnizleme) logoOnizleme.style.backgroundImage = '';
+            if (logoModuEl) logoModuEl.value = 'varsayilan';
+            updateLogoSectionVisibility();
+            markDirty();
+        });
+    }
+
+    // ──────────────────────────────────────────────────────
     // ARKAPLAN RESİM
     // ──────────────────────────────────────────────────────
     const btnArkaplanSec = document.getElementById('btn-arkaplan-sec');
@@ -229,13 +308,7 @@ function initSettingsPage() {
     if (settings.arkaplanResim && settings.arkaplanResim.length > 0) {
         if (arkaplanAyarlari) arkaplanAyarlari.style.display = 'block';
         if (arkaplanOnizleme) {
-            let previewUrl = settings.arkaplanResim;
-            // Android dosya yolları → file:// prefix ekle (TV'de yerel erişim)
-            if (previewUrl.startsWith('/data/') || previewUrl.startsWith('/storage/')) {
-                previewUrl = 'file://' + previewUrl;
-            }
-            // HTTP relative URL (/api/bg-image?t=...) ve base64 data URI olduğu gibi çalışır
-            arkaplanOnizleme.style.backgroundImage = `url(${previewUrl})`;
+            arkaplanOnizleme.style.backgroundImage = `url(${resolveMediaUrl(settings.arkaplanResim)})`;
         }
     }
     if (arkaplanOpaklik) {
@@ -314,6 +387,7 @@ function initSettingsPage() {
         { key: 'dua', toggleId: 's-goster-dua', settingKey: 'gosterDua' },
         { key: 'imsakiye', toggleId: 's-goster-imsakiye', settingKey: 'gosterImsakiye' },
         { key: 'camibilgi', toggleId: 's-goster-camibilgi', settingKey: 'gosterCamiBilgi' },
+        { key: 'afis', toggleId: 's-goster-afis', settingKey: 'gosterAfis' },
     ];
 
     const ia = settings.icerikAyarlari || {};
@@ -738,6 +812,7 @@ function initSettingsPage() {
         updateTamEkranModuVisibility();
 
         renderDuyurular();
+        markDirty(200);
     });
 
     // ─── Ayrı Duyuru Düzenleme Modalı Fonksiyonları ───
@@ -827,7 +902,422 @@ function initSettingsPage() {
         SettingsManager.updateDuyuru(editDuyuruId, duyuruData);
         closeDuyuruModal();
         renderDuyurular();
+        markDirty(200);
     });
+
+    // ──────────────────────────────────────────────────────
+    // DİYANET & CAMİ AFİŞLERİ YÖNETİMİ
+    // ──────────────────────────────────────────────────────
+    let selectedAfisFile = null;
+    let editAfisId = null;
+
+    const afisDosyaEl = document.getElementById('s-afis-dosya');
+    const btnAfisDosyaSec = document.getElementById('btn-afis-dosya-sec');
+    const afisDosyaAdiEl = document.getElementById('s-afis-dosya-adi');
+    const afisPdfWrapEl = document.getElementById('s-afis-pdf-allpages-wrap');
+    const afisGorunumEl = document.getElementById('s-afis-gorunum');
+    const afisSureWrapEl = document.getElementById('s-afis-sure-wrap');
+    const afisZamanOzelEl = document.getElementById('s-afis-zaman-ozel');
+    const afisZamanPanelEl = document.getElementById('s-afis-zaman-panel');
+    const afisStatusEl = document.getElementById('s-afis-upload-status');
+
+    function collectCheckedDays(containerSelector) {
+        const days = [];
+        document.querySelectorAll(`${containerSelector} input[type=checkbox]:checked`).forEach(cb => {
+            days.push(parseInt(cb.value));
+        });
+        return days;
+    }
+
+    function updateAfisModeVisibility(gorunumSelect, sureWrapEl) {
+        const gorunum = gorunumSelect?.value || 'carousel';
+        const hideSure = (gorunum === 'sag-sabit' || gorunum === 'tam-ekran-surekli');
+        if (sureWrapEl) sureWrapEl.style.display = hideSure ? 'none' : 'flex';
+    }
+
+    function updateAfisZamanVisibility(checkEl, panelEl, displayMode = 'block') {
+        if (!panelEl) return;
+        panelEl.style.display = checkEl?.checked ? displayMode : 'none';
+    }
+
+    function bindAfisSureSlider(sliderId, valId) {
+        const slider = document.getElementById(sliderId);
+        const valEl = document.getElementById(valId);
+        if (!slider || !valEl) return null;
+        const update = () => {
+            const v = parseInt(slider.value) || 0;
+            valEl.textContent = v > 0 ? `${v}s` : 'Genel';
+        };
+        slider.addEventListener('input', update);
+        update();
+        return update;
+    }
+
+    const syncAddAfisSureLabel = bindAfisSureSlider('s-afis-sure', 's-afis-sure-val');
+    const syncModalAfisSureLabel = bindAfisSureSlider('m-afis-sure', 'm-afis-sure-val');
+
+    if (afisGorunumEl) {
+        const syncAddMode = () => updateAfisModeVisibility(afisGorunumEl, afisSureWrapEl);
+        afisGorunumEl.addEventListener('change', syncAddMode);
+        syncAddMode();
+    }
+
+    if (afisZamanOzelEl) {
+        afisZamanOzelEl.addEventListener('change', () => updateAfisZamanVisibility(afisZamanOzelEl, afisZamanPanelEl, 'block'));
+        updateAfisZamanVisibility(afisZamanOzelEl, afisZamanPanelEl, 'block');
+    }
+
+    if (btnAfisDosyaSec) {
+        btnAfisDosyaSec.addEventListener('click', () => afisDosyaEl?.click());
+    }
+
+    if (afisDosyaEl) {
+        afisDosyaEl.addEventListener('change', (e) => {
+            const file = e.target.files?.[0] || null;
+            selectedAfisFile = file;
+            if (!file) {
+                if (afisDosyaAdiEl) afisDosyaAdiEl.textContent = 'Dosya seçilmedi (JPG, PNG, PDF)';
+                if (afisPdfWrapEl) afisPdfWrapEl.style.display = 'none';
+                return;
+            }
+            if (afisDosyaAdiEl) afisDosyaAdiEl.textContent = file.name;
+            const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+            if (afisPdfWrapEl) afisPdfWrapEl.style.display = isPdf ? 'block' : 'none';
+        });
+    }
+
+    async function uploadPosterAsset(file, allPages) {
+        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        if (location.protocol === 'http:') {
+            const q = `?name=${encodeURIComponent(file.name)}&mime=${encodeURIComponent(file.type || '')}&allPages=${allPages ? '1' : '0'}`;
+            const resp = await fetch('/api/posters/upload' + q, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/octet-stream' },
+                body: file
+            });
+            const data = await resp.json();
+            if (!data.ok) throw new Error(data.error || 'Yükleme hatası');
+            return (data.items || []).map(it => ({
+                fileName: it.fileName,
+                resim: `/api/poster/${it.fileName}`,
+                page: it.page,
+                totalPages: it.totalPages,
+            }));
+        }
+
+        if (window.AndroidBridge && typeof AndroidBridge.savePosterBase64 === 'function') {
+            const dataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = ev => resolve(ev.target.result);
+                reader.onerror = () => reject(new Error('Dosya okunamadı'));
+                reader.readAsDataURL(file);
+            });
+            const raw = AndroidBridge.savePosterBase64(dataUrl, file.name, file.type || '', !!allPages);
+            const parsed = JSON.parse(raw);
+            if (!parsed.ok) throw new Error(parsed.error || 'Afiş kaydedilemedi');
+            return (parsed.items || []).map(it => ({
+                fileName: it.fileName,
+                resim: it.path,
+                page: it.page,
+                totalPages: it.totalPages,
+            }));
+        }
+
+        // Pure browser fallback (resim için)
+        if (isPdf) {
+            throw new Error('PDF dönüştürme yalnızca TV uygulaması veya QR telefondan yönetim üzerinden desteklenir.');
+        }
+        const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = ev => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 1400;
+                    const ratio = Math.min(maxDim / img.width, maxDim / img.height, 1);
+                    const w = Math.max(1, Math.round(img.width * ratio));
+                    const h = Math.max(1, Math.round(img.height * ratio));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    resolve(canvas.toDataURL('image/jpeg', 0.82));
+                };
+                img.onerror = () => reject(new Error('Geçersiz görsel'));
+                img.src = ev.target.result;
+            };
+            reader.onerror = () => reject(new Error('Dosya okunamadı'));
+            reader.readAsDataURL(file);
+        });
+        return [{ fileName: '', resim: dataUrl, page: 1, totalPages: 1 }];
+    }
+
+    document.getElementById('s-afis-ekle')?.addEventListener('click', async () => {
+        if (!selectedAfisFile) {
+            alert('Lütfen bir afiş dosyası (Resim veya PDF) seçin.');
+            return;
+        }
+        const btnAdd = document.getElementById('s-afis-ekle');
+        if (btnAdd) btnAdd.disabled = true;
+        if (afisStatusEl) {
+            afisStatusEl.style.color = 'var(--text-secondary)';
+            afisStatusEl.textContent = '⏳ Afiş hazırlanıyor ve kaydediliyor...';
+        }
+
+        try {
+            const allPages = !!document.getElementById('s-afis-pdf-allpages')?.checked;
+            const savedItems = await uploadPosterAsset(selectedAfisFile, allPages);
+            const rawTitle = document.getElementById('s-afis-baslik')?.value?.trim() ||
+                selectedAfisFile.name.replace(/\.[^/.]+$/, '');
+            const gorunum = afisGorunumEl?.value || 'carousel';
+            const rozetGoster = !!document.getElementById('s-afis-rozet')?.checked;
+            const karartmaEngelle = !!document.getElementById('s-afis-karartma-engelle')?.checked;
+            const useCustomSchedule = !!afisZamanOzelEl?.checked;
+            const sureSaniye = useCustomSchedule ? (parseInt(document.getElementById('s-afis-sure')?.value) || 0) : 0;
+            const gunler = useCustomSchedule ? collectCheckedDays('#s-afis-gunler') : [];
+            const zamanBaslangic = useCustomSchedule ? (document.getElementById('s-afis-zaman-baslangic')?.value || '') : '';
+            const zamanBitis = useCustomSchedule ? (document.getElementById('s-afis-zaman-bitis')?.value || '') : '';
+            const tarihBaslangic = useCustomSchedule ? (document.getElementById('s-afis-tarih-baslangic')?.value || '') : '';
+            const tarihBitis = useCustomSchedule ? (document.getElementById('s-afis-tarih-bitis')?.value || '') : '';
+
+            savedItems.forEach((it) => {
+                const baslik = it.totalPages > 1 ? `${rawTitle} (Sayfa ${it.page}/${it.totalPages})` : rawTitle;
+                SettingsManager.addAfis({
+                    baslik,
+                    resim: it.resim,
+                    fileName: it.fileName,
+                    gorunum,
+                    rozetGoster,
+                    karartmaEngelle,
+                    gunler,
+                    zamanBaslangic,
+                    zamanBitis,
+                    tarihBaslangic,
+                    tarihBitis,
+                    sureSaniye,
+                    aktif: true,
+                });
+            });
+
+            // Formu temizle
+            selectedAfisFile = null;
+            if (afisDosyaEl) afisDosyaEl.value = '';
+            if (afisDosyaAdiEl) afisDosyaAdiEl.textContent = 'Dosya seçilmedi (JPG, PNG, PDF)';
+            if (afisPdfWrapEl) afisPdfWrapEl.style.display = 'none';
+            const baslikInput = document.getElementById('s-afis-baslik');
+            if (baslikInput) baslikInput.value = '';
+            document.querySelectorAll('#s-afis-gunler input[type=checkbox]').forEach(cb => cb.checked = false);
+            ['s-afis-zaman-baslangic', 's-afis-zaman-bitis', 's-afis-tarih-baslangic', 's-afis-tarih-bitis'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            const sureEl = document.getElementById('s-afis-sure');
+            if (sureEl) sureEl.value = '0';
+            if (syncAddAfisSureLabel) syncAddAfisSureLabel();
+            if (afisGorunumEl) afisGorunumEl.value = 'carousel';
+            updateAfisModeVisibility(afisGorunumEl, afisSureWrapEl);
+            if (afisZamanOzelEl) afisZamanOzelEl.checked = false;
+            updateAfisZamanVisibility(afisZamanOzelEl, afisZamanPanelEl, 'block');
+            const rozetEl = document.getElementById('s-afis-rozet');
+            if (rozetEl) rozetEl.checked = false;
+            const karartmaEl = document.getElementById('s-afis-karartma-engelle');
+            if (karartmaEl) karartmaEl.checked = false;
+
+            if (afisStatusEl) {
+                afisStatusEl.style.color = 'var(--accent)';
+                afisStatusEl.textContent = `✓ ${savedItems.length} afiş eklendi.`;
+                setTimeout(() => { if (afisStatusEl) afisStatusEl.textContent = ''; }, 3000);
+            }
+            renderAfisler();
+            markDirty(200);
+        } catch (err) {
+            if (afisStatusEl) {
+                afisStatusEl.style.color = '#f87171';
+                afisStatusEl.textContent = '✗ Hata: ' + (err.message || err);
+            }
+        } finally {
+            if (btnAdd) btnAdd.disabled = false;
+        }
+    });
+
+    function openAfisModal(a) {
+        editAfisId = a.id;
+        const previewEl = document.getElementById('m-afis-preview');
+        if (previewEl) previewEl.src = resolveMediaUrl(a.resim);
+        setVal('m-afis-baslik', a.baslik || '');
+        setCheck('m-afis-aktif', a.aktif !== false);
+        setVal('m-afis-gorunum', a.gorunum || 'carousel');
+        setVal('m-afis-sure', a.sureSaniye || 0);
+        if (syncModalAfisSureLabel) syncModalAfisSureLabel();
+        setCheck('m-afis-rozet', !!a.rozetGoster);
+        setCheck('m-afis-karartma-engelle', !!a.karartmaEngelle);
+        setVal('m-afis-zaman-baslangic', a.zamanBaslangic || '');
+        setVal('m-afis-zaman-bitis', a.zamanBitis || '');
+        setVal('m-afis-tarih-baslangic', a.tarihBaslangic || '');
+        setVal('m-afis-tarih-bitis', a.tarihBitis || '');
+
+        document.querySelectorAll('#m-afis-gunler input[type=checkbox]').forEach(cb => {
+            cb.checked = Array.isArray(a.gunler) && a.gunler.includes(parseInt(cb.value));
+        });
+
+        const hasCustomSchedule = Boolean(
+            (a.sureSaniye && a.sureSaniye > 0) ||
+            (Array.isArray(a.gunler) && a.gunler.length > 0) ||
+            a.zamanBaslangic || a.zamanBitis || a.tarihBaslangic || a.tarihBitis
+        );
+        const mZamanOzel = document.getElementById('m-afis-zaman-ozel');
+        setCheck('m-afis-zaman-ozel', hasCustomSchedule);
+        updateAfisZamanVisibility(mZamanOzel, document.getElementById('m-afis-zaman-panel'), 'flex');
+
+        updateAfisModeVisibility(
+            document.getElementById('m-afis-gorunum'),
+            document.getElementById('m-afis-sure-wrap')
+        );
+        const modal = document.getElementById('afis-edit-modal-backdrop');
+        if (modal) modal.style.display = 'flex';
+        if (window.AndroidBridge && typeof AndroidBridge.setModalOpen === 'function') {
+            AndroidBridge.setModalOpen(true);
+        }
+    }
+
+    function closeAfisModal() {
+        const modal = document.getElementById('afis-edit-modal-backdrop');
+        if (modal) modal.style.display = 'none';
+        editAfisId = null;
+        if (window.AndroidBridge && typeof AndroidBridge.setModalOpen === 'function') {
+            AndroidBridge.setModalOpen(false);
+        }
+    }
+
+    const syncModalMode = () => updateAfisModeVisibility(
+        document.getElementById('m-afis-gorunum'),
+        document.getElementById('m-afis-sure-wrap')
+    );
+    document.getElementById('m-afis-gorunum')?.addEventListener('change', syncModalMode);
+    document.getElementById('m-afis-zaman-ozel')?.addEventListener('change', (e) => {
+        updateAfisZamanVisibility(e.target, document.getElementById('m-afis-zaman-panel'), 'flex');
+    });
+    document.getElementById('m-afis-btn-close')?.addEventListener('click', closeAfisModal);
+    document.getElementById('m-afis-btn-cancel')?.addEventListener('click', closeAfisModal);
+    document.getElementById('afis-edit-modal-backdrop')?.addEventListener('click', (e) => {
+        if (e.target.id === 'afis-edit-modal-backdrop') closeAfisModal();
+    });
+
+    document.getElementById('m-afis-btn-save')?.addEventListener('click', () => {
+        if (editAfisId === null) return;
+        const useCustomSchedule = getCheck('m-afis-zaman-ozel');
+        SettingsManager.updateAfis(editAfisId, {
+            baslik: getVal('m-afis-baslik').trim() || 'Cami Afişi',
+            aktif: getCheck('m-afis-aktif'),
+            gorunum: getVal('m-afis-gorunum') || 'carousel',
+            sureSaniye: useCustomSchedule ? (parseInt(getVal('m-afis-sure')) || 0) : 0,
+            rozetGoster: getCheck('m-afis-rozet'),
+            karartmaEngelle: getCheck('m-afis-karartma-engelle'),
+            gunler: useCustomSchedule ? collectCheckedDays('#m-afis-gunler') : [],
+            zamanBaslangic: useCustomSchedule ? getVal('m-afis-zaman-baslangic') : '',
+            zamanBitis: useCustomSchedule ? getVal('m-afis-zaman-bitis') : '',
+            tarihBaslangic: useCustomSchedule ? getVal('m-afis-tarih-baslangic') : '',
+            tarihBitis: useCustomSchedule ? getVal('m-afis-tarih-bitis') : '',
+        });
+        closeAfisModal();
+        renderAfisler();
+        markDirty(200);
+    });
+
+    function renderAfisler() {
+        const listEl = document.getElementById('s-afis-list');
+        if (!listEl) return;
+
+        const afisler = SettingsManager.load().afisler || [];
+        if (afisler.length === 0) {
+            listEl.innerHTML = `<div style="text-align:center;padding:12px;color:var(--text-muted);font-size:0.82rem;">Henüz afiş eklenmedi.</div>`;
+            return;
+        }
+
+        const GUN_ISIMLERI = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
+        const GORUNUM_MAP = {
+            carousel: 'Sağ Döngü',
+            'sag-sabit': 'Sağ Sabit',
+            'tam-ekran-sirali': 'Tam Ekran (Döngü)',
+            'tam-ekran-surekli': 'Tam Ekran (Sabit)',
+        };
+        listEl.innerHTML = '';
+
+        afisler.forEach(a => {
+            const item = document.createElement('div');
+            item.className = 'duyuru-item';
+            item.style.opacity = a.aktif === false ? '0.55' : '1';
+
+            const label = GORUNUM_MAP[a.gorunum] || 'Sağ Döngü';
+            const detay = [label];
+            if (a.karartmaEngelle) detay.push('☀️ Karartma Yok');
+            if (a.sureSaniye > 0) detay.push(`⏱️ ${a.sureSaniye}sn`);
+            if (a.gunler?.length > 0 && a.gunler.length < 7) detay.push(a.gunler.map(g => GUN_ISIMLERI[g]).join(','));
+            if (a.tarihBaslangic || a.tarihBitis) detay.push(`📅 ${a.tarihBaslangic || '...'} → ${a.tarihBitis || '...'}`);
+            if (a.zamanBaslangic || a.zamanBitis) detay.push(`${a.zamanBaslangic || '...'}–${a.zamanBitis || '...'}`);
+
+            const badgeColor = a.gorunum === 'sag-sabit'
+                ? 'background:rgba(52,211,153,0.15);color:#34d399;'
+                : (a.gorunum?.startsWith('tam-ekran') ? 'background:rgba(251,191,36,0.15);color:#fbbf24;' : 'background:rgba(56,189,248,0.15);color:#38bdf8;');
+
+            item.innerHTML = `
+                <img src="${resolveMediaUrl(a.resim)}" alt="" style="width:48px;height:64px;object-fit:contain;border-radius:6px;border:1px solid var(--border);background:rgba(0,0,0,0.3);flex-shrink:0;">
+                <div style="flex:1;min-width:0;">
+                    <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;flex-wrap:wrap;">
+                        <span class="duyuru-tip" style="${badgeColor}">${label.toUpperCase()}</span>
+                        ${a.aktif === false ? '<span style="font-size:0.65rem;color:#f87171;font-weight:700;">PASİF</span>' : ''}
+                    </div>
+                    <div class="duyuru-text" style="font-weight:600;">${a.baslik || 'Cami Afişi'}</div>
+                    <div style="font-size:0.65rem;color:var(--text-muted);margin-top:2px;">${detay.join(' · ')}</div>
+                </div>
+                <div style="display:flex;gap:4px;align-items:center;">
+                    <button class="btn-afis-toggle" data-afis-id="${a.id}" title="${a.aktif === false ? 'Yayına Al' : 'Pasif Yap'}" style="background:transparent;border:none;cursor:pointer;font-size:1rem;">${a.aktif === false ? '🙈' : '👁️'}</button>
+                    <button class="btn-afis-edit" data-afis-id="${a.id}" aria-label="Düzenle" style="background:transparent;border:none;cursor:pointer;opacity:0.8;">✏️</button>
+                    <button class="btn-delete btn-afis-delete" data-afis-id="${a.id}" aria-label="Sil">✕</button>
+                </div>
+            `;
+            listEl.appendChild(item);
+        });
+
+        listEl.querySelectorAll('.btn-afis-toggle').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = parseInt(btn.dataset.afisId);
+                const target = afisler.find(x => x.id === id);
+                if (!target) return;
+                SettingsManager.updateAfis(id, { aktif: target.aktif === false });
+                renderAfisler();
+                markDirty(200);
+            });
+        });
+
+        listEl.querySelectorAll('.btn-afis-edit').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = parseInt(btn.dataset.afisId);
+                const target = afisler.find(x => x.id === id);
+                if (target) openAfisModal(target);
+            });
+        });
+
+        listEl.querySelectorAll('.btn-afis-delete').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const id = parseInt(btn.dataset.afisId);
+                const removed = SettingsManager.removeAfis(id);
+                if (removed?.fileName) {
+                    if (location.protocol === 'http:') {
+                        fetch('/api/posters/delete', {
+                            method: 'POST',
+                            body: JSON.stringify({ fileName: removed.fileName })
+                        }).catch(() => {});
+                    } else if (window.AndroidBridge && typeof AndroidBridge.deletePosterFile === 'function') {
+                        AndroidBridge.deletePosterFile(removed.fileName);
+                    }
+                }
+                renderAfisler();
+                markDirty(200);
+            });
+        });
+    }
+
+    renderAfisler();
 
     // Tümünü sıfırla
     document.getElementById('s-sil-tumu')?.addEventListener('click', () => {
@@ -899,17 +1389,24 @@ function initSettingsPage() {
 
     // Form içi tüm elemanlar için kapsamlı event delegasyonu
     if (formView) {
+        const shouldSkipDelegation = (el) => {
+            if (!el) return true;
+            if (el.type === 'file') return true;
+            return !!el.closest('.duyuru-add-form, #duyuru-edit-modal-backdrop, #afis-edit-modal-backdrop');
+        };
+
         // Dropdown, toggle, checkbox değişimlerinde anında kaydet
         formView.addEventListener('change', (e) => {
-            if (e.target && e.target.type === 'file') return;
+            if (shouldSkipDelegation(e.target)) return;
             markDirty(0);
         });
 
         // Metin yazma ve slider hareketlerinde debounce ile kaydet
         formView.addEventListener('input', (e) => {
-            if (e.target && e.target.type === 'range') {
+            if (shouldSkipDelegation(e.target)) return;
+            if (e.target.type === 'range') {
                 markDirty(300);
-            } else if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+            } else if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
                 markDirty(600);
             } else {
                 markDirty(400);
@@ -918,7 +1415,8 @@ function initSettingsPage() {
 
         // Metin kutusundan çıkıldığı (veya TV kumandasıyla başka satıra geçildiği) an beklemeden kaydet
         formView.addEventListener('focusout', (e) => {
-            if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+            if (shouldSkipDelegation(e.target)) return;
+            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') {
                 if (autoSaveTimer) {
                     clearTimeout(autoSaveTimer);
                 }
@@ -1049,6 +1547,8 @@ function initSettingsPage() {
 
         // Cami bilgileri
         s.camiAdi = camiAdiEl.value.trim() || 'Cami TV';
+        s.logoModu = getVal('s-logo-modu') || 'varsayilan';
+        s.camiLogo = s.logoModu === 'ozel' ? (settings.camiLogo || '') : '';
 
         // Görünüm
         s.tema = getVal('s-tema');

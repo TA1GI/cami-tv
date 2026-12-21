@@ -10,6 +10,7 @@ const CarouselManager = (() => {
     let _contents = {};       // { ayetler, hadisler, esmaulhusna, dualar }
     let _weekPrayer = [];       // İmsakiye verisi
     let _duyurular = [];       // Aktif duyurular
+    let _afisler = [];         // Aktif afişler
     let _queue = [];       // Oynatılacak slide sırası
     let _currentIdx = 0;
     let _timer = null;
@@ -77,6 +78,7 @@ const CarouselManager = (() => {
     function buildQueue() {
         _queue = [];
         _duyurular = SettingsManager.getAktifDuyurular();
+        _afisler = typeof SettingsManager.getAktifAfisler === 'function' ? SettingsManager.getAktifAfisler() : [];
         const tipPriority = { cenaze: 0, acil: 1, normal: 2 };
         const sortByPriority = (list) => [...list].sort((a, b) => {
             const aPr = tipPriority[a.tip] ?? 99;
@@ -85,7 +87,7 @@ const CarouselManager = (() => {
             return (a.id || 0) - (b.id || 0);
         });
 
-        // En az bir "tam-ekran + sürekli" varsa ana döngü tamamen bu duyurulara odaklanır.
+        // 0) En az bir "tam-ekran + sürekli" duyuru varsa ana döngü tamamen bu duyurulara odaklanır.
         const surekliTamEkran = sortByPriority(_duyurular.filter(d => {
             const gorunum = d.gorunum || (d.tip === 'cenaze' ? 'tam-ekran' : 'carousel');
             const mod = d.tamEkranModu || 'surekli';
@@ -97,6 +99,23 @@ const CarouselManager = (() => {
                 _queue.push({ type: 'tam-ekran-duyuru', data: d });
             });
 
+            _currentIdx = _currentIdx % _queue.length;
+            return;
+        }
+
+        const resolveAfisGorunum = (a) => {
+            if (a.gorunum === 'tam-ekran') {
+                return a.tamEkranModu === 'surekli' ? 'tam-ekran-surekli' : 'tam-ekran-sirali';
+            }
+            return a.gorunum || 'carousel';
+        };
+
+        // 0b) Tam ekran (sabit) afiş varsa ana döngü bu afiş(ler)e odaklanır.
+        const surekliTamEkranAfis = _afisler.filter(a => resolveAfisGorunum(a) === 'tam-ekran-surekli');
+        if (surekliTamEkranAfis.length > 0) {
+            surekliTamEkranAfis.forEach(a => {
+                _queue.push({ type: 'tam-ekran-afis', data: a });
+            });
             _currentIdx = _currentIdx % _queue.length;
             return;
         }
@@ -124,6 +143,16 @@ const CarouselManager = (() => {
                 _queue.push({ type: 'duyuru', data: d });
             }
         });
+
+        // 2b) Sağ panele sabitlenen afişler varsa normal slaytları atla, sadece sabit afiş(ler)i göster
+        const sagSabitAfisler = _afisler.filter(a => resolveAfisGorunum(a) === 'sag-sabit');
+        if (sagSabitAfisler.length > 0) {
+            sagSabitAfisler.forEach(a => {
+                _queue.push({ type: 'afis', data: a });
+            });
+            _currentIdx = _currentIdx % _queue.length;
+            return;
+        }
 
         // 3) İçerik döngüsü (kullanıcı kapatmadıysa)
         if (_settings.gosterAyet && _contents.ayetler?.length) {
@@ -175,6 +204,16 @@ const CarouselManager = (() => {
             }
         });
 
+        // 5) Diyanet & Cami Afişleri (Döngü Modu)
+        _afisler.forEach(a => {
+            const g = resolveAfisGorunum(a);
+            if (g === 'tam-ekran-sirali') {
+                _queue.push({ type: 'tam-ekran-afis', data: a });
+            } else if (g === 'carousel') {
+                _queue.push({ type: 'afis', data: a });
+            }
+        });
+
         // İçerik yoksa boş slide
         if (_queue.length === 0) {
             _queue.push({ type: 'bos', data: null });
@@ -193,6 +232,13 @@ const CarouselManager = (() => {
             }
             const cfg = _settings.icerikAyarlari?.duyuru;
             return (cfg?.sure || 25) * 1000;
+        }
+        if (slideType === 'afis' || slideType === 'tam-ekran-afis') {
+            if (typeof slide === 'object' && slide.data?.sureSaniye && slide.data.sureSaniye > 0) {
+                return slide.data.sureSaniye * 1000;
+            }
+            const cfg = _settings.icerikAyarlari?.afis;
+            return (cfg?.sure || 30) * 1000;
         }
         const ia = _settings.icerikAyarlari || {};
         const cfg = ia[slideType];

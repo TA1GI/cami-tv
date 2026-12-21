@@ -21,6 +21,8 @@ class SettingsServer(
 
     companion object {
         private const val BG_IMAGE_FILE = "bg_image.jpg"
+        private const val LOGO_IMAGE_FILE = "cami_logo.png"
+        private const val MAX_UPLOAD_BYTES = 35 * 1024 * 1024
     }
 
     override fun serve(session: IHTTPSession): Response {
@@ -63,14 +65,79 @@ class SettingsServer(
 
         // ─── API: Arkaplan resmini sun (telefon önizleme için) ──────
         if (method == Method.GET && uri == "/api/bg-image") {
-            val bgFile = File(context.filesDir, BG_IMAGE_FILE)
-            if (bgFile.exists()) {
-                val stream = bgFile.inputStream()
-                val response = newChunkedResponse(Response.Status.OK, "image/jpeg", stream)
-                response.addHeader("Cache-Control", "no-cache")
-                return response
+            return serveStoredImage(File(context.filesDir, BG_IMAGE_FILE), "image/jpeg")
+        }
+
+        // ─── API: Özel cami logosunu sun (telefon önizleme için) ───
+        if (method == Method.GET && uri == "/api/logo-image") {
+            return serveStoredImage(File(context.filesDir, LOGO_IMAGE_FILE), "image/png")
+        }
+
+        // ─── API: Afiş görselini sun (telefon önizleme için) ──────
+        if (method == Method.GET && uri.startsWith("/api/poster/")) {
+            val fileName = uri.removePrefix("/api/poster/").substringBefore("?")
+            val posterFile = PosterHelper.getPosterFile(context, fileName)
+            if (posterFile != null) {
+                return serveStoredImage(posterFile, "image/jpeg")
             }
-            return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "No image")
+            return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Poster not found")
+        }
+
+        // ─── API: Afiş yükle (Resim veya PDF) ───────────────────
+        if (method == Method.POST && uri == "/api/posters/upload") {
+            try {
+                val contentLength = session.headers["content-length"]?.toIntOrNull() ?: 0
+                if (contentLength <= 0 || contentLength > MAX_UPLOAD_BYTES) {
+                    return addCorsHeaders(
+                        newFixedLengthResponse(
+                            Response.Status.BAD_REQUEST,
+                            "application/json",
+                            "{\"ok\":false,\"error\":\"Dosya boyutu geçersiz (maks 35 MB)\"}"
+                        )
+                    )
+                }
+
+                val buffer = ByteArray(contentLength)
+                var totalRead = 0
+                val input = session.inputStream
+                while (totalRead < contentLength) {
+                    val read = input.read(buffer, totalRead, contentLength - totalRead)
+                    if (read == -1) break
+                    totalRead += read
+                }
+
+                val rawBytes = if (totalRead == contentLength) buffer else buffer.copyOf(totalRead)
+                val fileName = session.parms["name"] ?: "afis"
+                val mimeType = session.parms["mime"] ?: (session.headers["content-type"] ?: "")
+                val allPages = session.parms["allPages"] != "0"
+
+                val items = PosterHelper.savePosterFromBytes(context, rawBytes, mimeType, fileName, allPages)
+                val resp = JSONObject().apply {
+                    put("ok", true)
+                    put("items", items)
+                }
+                return addCorsHeaders(newFixedLengthResponse(Response.Status.OK, "application/json", resp.toString()))
+            } catch (e: Exception) {
+                val err = JSONObject().apply {
+                    put("ok", false)
+                    put("error", e.message ?: "Yükleme hatası")
+                }
+                return addCorsHeaders(newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json", err.toString()))
+            }
+        }
+
+        // ─── API: Afiş dosyasını sil ────────────────────────────
+        if (method == Method.POST && uri == "/api/posters/delete") {
+            try {
+                val map = HashMap<String, String>()
+                session.parseBody(map)
+                val body = map["postData"] ?: "{}"
+                val fileName = JSONObject(body).optString("fileName", "")
+                PosterHelper.deletePosterFile(context, fileName)
+                return addCorsHeaders(newFixedLengthResponse(Response.Status.OK, "application/json", "{\"ok\":true}"))
+            } catch (e: Exception) {
+                return addCorsHeaders(newFixedLengthResponse(Response.Status.INTERNAL_ERROR, "application/json", "{\"ok\":false}"))
+            }
         }
 
         // ─── API: Ayarları Kaydet ve TV'ye Yansıt ──────────────────
@@ -80,8 +147,8 @@ class SettingsServer(
                 session.parseBody(map)
                 val postData = map["postData"] ?: return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "No body")
 
-                // Arkaplan resmini JSON'dan çıkar ve dosyaya kaydet
-                val cleanedSettings = extractAndSaveBackgroundImage(postData)
+                // Arkaplan resmini ve logoyu dosyaya çıkar; afiş yollarını normalize et
+                val cleanedSettings = extractAndSaveMediaForTv(postData)
 
                 // Ayarları SharedPreferences içine yedekle (resim olmadan, küçük boyut)
                 prefs.edit().putString("settings", cleanedSettings).apply()
@@ -115,9 +182,12 @@ class SettingsServer(
                 // SharedPreferences temizle
                 prefs.edit().clear().apply()
 
-                // Arkaplan resim dosyasını sil
+                // Arkaplan, özel logo ve afiş dosyalarını sil
                 val bgFile = File(context.filesDir, BG_IMAGE_FILE)
                 if (bgFile.exists()) bgFile.delete()
+                val logoFile = File(context.filesDir, LOGO_IMAGE_FILE)
+                if (logoFile.exists()) logoFile.delete()
+                PosterHelper.clearAllPosters(context)
 
                 // WebView tarafında local storage sil ve yenile
                 Handler(Looper.getMainLooper()).post {
@@ -174,47 +244,63 @@ class SettingsServer(
         }
     }
 
+    private fun serveStoredImage(file: File, mimeType: String): Response {
+        if (file.exists()) {
+            val response = newChunkedResponse(Response.Status.OK, mimeType, file.inputStream())
+            response.addHeader("Cache-Control", "no-cache")
+            return response
+        }
+        return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "No image")
+    }
+
     /**
-     * Telefondan gelen ayarlar JSON'ından arkaplan resmini çıkarır ve dosyaya kaydeder.
-     * JSON'daki base64 veriyi dosya yoluyla değiştirir (böylece JSON küçük kalır).
+     * Telefondan gelen ayarlar JSON'ındaki base64 medya alanlarını dosyaya kaydeder
+     * ve telefon URL'lerini TV yerel dosya yollarına dönüştürür.
      */
-    private fun extractAndSaveBackgroundImage(settingsJson: String): String {
+    private fun extractAndSaveMediaForTv(settingsJson: String): String {
         try {
             val json = JSONObject(settingsJson)
-            val bgFile = File(context.filesDir, BG_IMAGE_FILE)
+            extractSingleImageField(json, "arkaplanResim", File(context.filesDir, BG_IMAGE_FILE), "/api/bg-image")
+            extractSingleImageField(json, "camiLogo", File(context.filesDir, LOGO_IMAGE_FILE), "/api/logo-image")
 
-            if (json.has("arkaplanResim")) {
-                val bgData = json.getString("arkaplanResim")
-
-                when {
-                    // Yeni base64 resim → dosyaya kaydet
-                    bgData.startsWith("data:image") && bgData.length > 500 -> {
-                        val base64Part = bgData.substringAfter(",")
-                        val bytes = Base64.decode(base64Part, Base64.DEFAULT)
-                        bgFile.writeBytes(bytes)
-                        // JSON'da dosya yolunu saklat (base64 yerine)
-                        json.put("arkaplanResim", bgFile.absolutePath)
-                    }
-                    // Mevcut HTTP referansı (telefon daha önce görmüş) → dosya yoluna çevir
-                    bgData.contains("/api/bg-image") -> {
-                        if (bgFile.exists()) {
-                            json.put("arkaplanResim", bgFile.absolutePath)
-                        } else {
-                            json.put("arkaplanResim", "")
+            // Afiş yollarını (/api/poster/<fileName> -> yerel mutlak dosya yolu) normalize et
+            if (json.has("afisler")) {
+                val arr = json.optJSONArray("afisler")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val fileName = item.optString("fileName", "")
+                        val resim = item.optString("resim", "")
+                        if (resim.contains("/api/poster/") && fileName.isNotEmpty()) {
+                            val resolved = PosterHelper.getPosterFile(context, fileName)
+                            item.put("resim", resolved?.absolutePath ?: "")
                         }
                     }
-                    // Boş → resmi sil
-                    bgData.isEmpty() -> {
-                        if (bgFile.exists()) bgFile.delete()
-                    }
-                    // Zaten dosya yolu → olduğu gibi bırak
                 }
             }
 
             return json.toString()
         } catch (e: Exception) {
-            // JSON parse hatası — orijinal veriyi döndür
             return settingsJson
+        }
+    }
+
+    private fun extractSingleImageField(json: JSONObject, key: String, file: File, apiPrefix: String) {
+        if (!json.has(key)) return
+        val data = json.optString(key, "")
+        when {
+            data.startsWith("data:image") && data.length > 100 -> {
+                val base64Part = data.substringAfter(",")
+                val bytes = Base64.decode(base64Part, Base64.DEFAULT)
+                file.writeBytes(bytes)
+                json.put(key, file.absolutePath)
+            }
+            data.contains(apiPrefix) -> {
+                json.put(key, if (file.exists()) file.absolutePath else "")
+            }
+            data.isEmpty() -> {
+                if (file.exists()) file.delete()
+            }
         }
     }
 
@@ -226,12 +312,25 @@ class SettingsServer(
         try {
             val json = JSONObject(settingsJson)
             val bgFile = File(context.filesDir, BG_IMAGE_FILE)
+            val logoFile = File(context.filesDir, LOGO_IMAGE_FILE)
 
-            if (json.has("arkaplanResim")) {
-                val bgData = json.getString("arkaplanResim")
-                // Dosya yolunu HTTP URL'ye çevir
-                if (bgData == bgFile.absolutePath && bgFile.exists()) {
-                    json.put("arkaplanResim", "/api/bg-image?t=${bgFile.lastModified()}")
+            if (json.optString("arkaplanResim") == bgFile.absolutePath && bgFile.exists()) {
+                json.put("arkaplanResim", "/api/bg-image?t=${bgFile.lastModified()}")
+            }
+            if (json.optString("camiLogo") == logoFile.absolutePath && logoFile.exists()) {
+                json.put("camiLogo", "/api/logo-image?t=${logoFile.lastModified()}")
+            }
+
+            if (json.has("afisler")) {
+                val arr = json.optJSONArray("afisler")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val item = arr.optJSONObject(i) ?: continue
+                        val fileName = item.optString("fileName", "")
+                        if (fileName.isNotEmpty() && PosterHelper.getPosterFile(context, fileName) != null) {
+                            item.put("resim", "/api/poster/$fileName")
+                        }
+                    }
                 }
             }
 

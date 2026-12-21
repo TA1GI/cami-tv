@@ -90,6 +90,33 @@ const DisplayManager = (() => {
         if (ptLoc && settings.ilce && settings.il) ptLoc.textContent = `${settings.ilce} / ${settings.il}`;
         if (ptClock) ptClock.textContent = PrayerEngine.formatClockNoSec();
         if (ptHicri) ptHicri.classList.toggle('hidden', !settings.gosterHicriTarih);
+
+        // Sol üst uygulama logosunu güncelle (varsayilan | gizli | ozel)
+        const logoModu = settings.logoModu || (settings.camiLogo ? 'ozel' : 'varsayilan');
+        const customLogoUrl = resolveMediaUrl(settings.camiLogo);
+        document.querySelectorAll('#ls-topbar .app-logo, #pt-topbar .app-logo').forEach(img => {
+            if (logoModu === 'gizli') {
+                img.style.display = 'none';
+            } else if (logoModu === 'ozel' && customLogoUrl) {
+                img.style.display = '';
+                img.src = customLogoUrl;
+                img.style.objectFit = 'cover';
+                img.style.borderRadius = '8px';
+            } else {
+                img.style.display = '';
+                img.src = 'img/cami_tv_logo.png';
+                img.style.objectFit = '';
+                img.style.borderRadius = '';
+            }
+        });
+    }
+
+    function resolveMediaUrl(url) {
+        if (!url) return '';
+        if (url.startsWith('/data/') || url.startsWith('/storage/')) {
+            return 'file://' + url;
+        }
+        return url;
     }
 
     // ──────────────────────────────────────────────────────
@@ -298,6 +325,16 @@ const DisplayManager = (() => {
         // Portrait carousel
         const ptCarousel = document.getElementById('pt-carousel-content');
 
+        // Tek bir afiş sabitlendiğinde her döngü tick'inde resmi yeniden animasyonla kırpmayı önle
+        if (total === 1 && (slide.type === 'afis' || slide.type === 'tam-ekran-afis')) {
+            const currentMountedId = slide.type === 'afis'
+                ? lsCarousel?.querySelector('.afis-slide-img')?.dataset.afisId
+                : document.getElementById('ls-cenaze-overlay')?.querySelector('.afis-slide-img')?.dataset.afisId;
+            if (currentMountedId && String(currentMountedId) === String(slide.data?.id)) {
+                return;
+            }
+        }
+
         const html = buildSlideHTML(slide, idx, total);
 
         if (lsCarousel) {
@@ -311,17 +348,28 @@ const DisplayManager = (() => {
             ptCarousel.className = 'carousel-slide active animate-carousel-in';
         }
 
-        // Tam ekran duyuru overlay (cenaze dahil tüm tam-ekran duyurular)
-        const lsCenaze = document.getElementById('ls-cenaze-overlay');
-        if (lsCenaze && slide.type === 'tam-ekran-duyuru') {
-            lsCenaze.classList.add('active');
-            if (slide.data.tip === 'cenaze') {
-                renderCenaze(lsCenaze, slide.data);
-            } else {
-                renderTamEkranDuyuru(lsCenaze, slide.data);
-            }
-        } else if (lsCenaze) {
-            lsCenaze.classList.remove('active');
+        // Tam ekran duyuru ve tam ekran afiş overlay (landscape + portrait)
+        const overlays = [
+            document.getElementById('ls-cenaze-overlay'),
+            document.getElementById('pt-cenaze-overlay')
+        ].filter(Boolean);
+
+        if (slide.type === 'tam-ekran-duyuru') {
+            overlays.forEach(ov => {
+                ov.classList.add('active');
+                if (slide.data.tip === 'cenaze') {
+                    renderCenaze(ov, slide.data);
+                } else {
+                    renderTamEkranDuyuru(ov, slide.data);
+                }
+            });
+        } else if (slide.type === 'tam-ekran-afis') {
+            overlays.forEach(ov => {
+                ov.classList.add('active');
+                renderTamEkranAfis(ov, slide.data);
+            });
+        } else {
+            overlays.forEach(ov => ov.classList.remove('active'));
         }
 
         // Metin taşkınlığı (marquee) kontrolü
@@ -534,6 +582,20 @@ const DisplayManager = (() => {
           </div>
         `;
 
+            case 'afis': {
+                const imgSrc = resolveMediaUrl(slide.data.resim);
+                const baslik = (slide.data.baslik || 'Afiş').replace(/"/g, '&quot;');
+                const headerHtml = slide.data.rozetGoster
+                    ? `<div class="slide-header"><span class="slide-type-badge" style="background:rgba(56,189,248,0.12);color:#38bdf8;border-color:rgba(56,189,248,0.3);">🖼️ ${baslik}</span>${counter}</div>`
+                    : '';
+                return `
+          ${headerHtml}
+          <div style="flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;padding:${slide.data.rozetGoster ? '4px 6px' : '6px'};overflow:hidden;">
+            <img class="afis-slide-img" data-afis-id="${slide.data.id}" src="${imgSrc}" alt="${baslik}" style="max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,0.45);" />
+          </div>
+        `;
+            }
+
             case 'bos':
                 return `
           <div style="flex:1;display:flex;align-items:center;justify-content:center;opacity:0.3;">
@@ -617,6 +679,20 @@ const DisplayManager = (() => {
         <div style="font-size:1.2rem;font-weight:700;letter-spacing:3px;color:${tipColor};margin-bottom:24px;">${tipLabel}</div>
         <div style="font-size:2.5rem;font-weight:600;line-height:1.4;color:#fff;max-width:80%;">${data.metin}</div>
         ${ekstraMetinler}
+      </div>
+    `;
+    }
+
+    function renderTamEkranAfis(container, data) {
+        const imgSrc = resolveMediaUrl(data.resim);
+        const baslik = (data.baslik || '').replace(/"/g, '&quot;');
+        const badgeHtml = data.rozetGoster && baslik
+            ? `<div style="margin-bottom:10px;padding:6px 16px;border-radius:99px;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.35);color:#7dd3fc;font-size:0.95rem;font-weight:600;">🖼️ ${baslik}</div>`
+            : '';
+        container.innerHTML = `
+      <div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;padding:20px;box-sizing:border-box;">
+        ${badgeHtml}
+        <img class="afis-slide-img" data-afis-id="${data.id}" src="${imgSrc}" alt="${baslik || 'Afiş'}" style="max-width:100%;max-height:calc(100% - ${badgeHtml ? '48px' : '0px'});object-fit:contain;border-radius:12px;box-shadow:0 10px 36px rgba(0,0,0,0.6);" />
       </div>
     `;
     }

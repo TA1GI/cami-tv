@@ -1,5 +1,13 @@
 # Değişiklik Günlüğü
 
+## v1.0.28 (2026-12-21)
+### Diyanet & Cami Afiş Panosu (Resim + PDF) ve Sol Üst Logo Yönetimi
+- **Sağ Panel & Tam Ekran Afiş Panosu (`🖼️ Afişler`):** Diyanet ve cami duyuru afişlerini telefondan QR ayarlar arayüzüyle yükleyip TV'de gösterme özelliği eklendi.
+- **Otomatik PDF & Resim Desteği:** Yüklenen `JPG / PNG / WebP` görsellerin yanı sıra `PDF` dosyaları da Android yerleşik `PdfRenderer` ile otomatik yüksek çözünürlüklü görsellere çevrilip çevrimdışı depolanır (çok sayfalı PDF desteği dahil).
+- **Esnek Gösterim & Zamanlama:** Her afiş için `Sağ Panel (Döngüde)`, `Sağ Panel (Sabit)`, `Tam Ekran (Döngüde)` ve `Tam Ekran (Sabit)` modları ile koşullu özel süre/gün/saat/tarih aralığı ve isteğe bağlı **"Aktifken ekran kararmasını durdur"** seçeneği eklendi.
+- **Sol Üst Logo Kontrolü:** Ekranın sol üst köşesindeki uygulama logosu artık **Varsayılan (Cami TV)**, **Logoyu Gizle** veya **Özel Logo Yükle** şeklinde özelleştirilebiliyor.
+- **Sürüm Güncellemesi:** Tüm sürüm sabitleri (`build.gradle` versionCode: 31, versionName: `1.0.28`, `ScreenBridge.kt`, `settings.html`, `sw.js`) `1.0.28` olarak senkronize edildi.
+
 ## v1.0.27 (2026-12-13)
 ### Android TV Kalite Yönergeleri Uyumu (Banner ve Yuvarlak Simge Düzeltmesi)
 - **Tam Boyutlu TV Banner (`drawable-xhdpi/banner.png`):** Şeffaf/XML katmanlı eski `banner.xml` kaldırılarak Android TV kalite yönergelerine uygun, opak (`RGB`), tam boyutlu `320×180` piksel `banner.png` oluşturuldu.

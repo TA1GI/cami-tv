@@ -12,7 +12,8 @@ const SettingsManager = (() => {
   const DEFAULTS = {
     // Cami bilgileri
     camiAdi: 'Cami TV',
-    camiLogo: '',          // base64 veya boş
+    logoModu: 'varsayilan', // varsayilan | gizli | ozel
+    camiLogo: '',           // ozel logo dosya yolu / base64 / url
 
     // Konum (ilk kurulumda doldurulur)
     il: '',
@@ -40,6 +41,7 @@ const SettingsManager = (() => {
     tickerHiz: 45,            // piksel / saniye kayma hızı (20 - 120, varsayılan: 45 px/sn)
     gosterHicriTarih: true,
     gosterCemaat: false,
+    gosterAfis: true,
 
     // Cuma Yardımı
     gosterCumaYardimi: false,
@@ -63,6 +65,7 @@ const SettingsManager = (() => {
       camibilgi: { sure: 25, yaziBoyu: 100 },
       imsakiye: { sure: 45, yaziBoyu: 100 },
       duyuru: { sure: 25, yaziBoyu: 100 },
+      afis: { sure: 30, yaziBoyu: 100 },
     },
 
     // Ezan ekranı
@@ -153,7 +156,9 @@ const SettingsManager = (() => {
         aktif: true,
       }
     ],
-    // Her duyuru: { id, tip, metin, metinAr, metinEn, gorunum, tamEkranModu, zamanBaslangic, zamanBitis, gunler, tekrar, tarihBaslangic, tarihBitis, tarihEkle, sureDk, sureSaniye, aktif }
+    // Afişler (Diyanet / Cami İlan Panosu)
+    afisler: [],
+    // Her afiş: { id, baslik, resim, fileName, gorunum, tamEkranModu, rozetGoster, zamanBaslangic, zamanBitis, gunler, tarihBaslangic, tarihBitis, tarihEkle, sureSaniye, aktif }
   };
 
   // ──────────────────────────────────────────────────────
@@ -187,6 +192,25 @@ const SettingsManager = (() => {
           }
         } else {
           result.duyurular = structuredClone(DEFAULTS.duyurular);
+        }
+
+        if (!result.logoModu) {
+          result.logoModu = result.camiLogo ? 'ozel' : 'varsayilan';
+        }
+        if (!Array.isArray(result.afisler)) {
+          result.afisler = [];
+        } else {
+          result.afisler = result.afisler.map(a => {
+            let g = a?.gorunum || 'carousel';
+            if (g === 'tam-ekran') {
+              g = a?.tamEkranModu === 'surekli' ? 'tam-ekran-surekli' : 'tam-ekran-sirali';
+            }
+            return {
+              ...a,
+              gorunum: g,
+              karartmaEngelle: !!a?.karartmaEngelle,
+            };
+          });
         }
       }
 
@@ -291,55 +315,115 @@ const SettingsManager = (() => {
     save(s);
   }
 
+  function _getScheduleContext() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return {
+      nowMs: now.getTime(),
+      todayDay: now.getDay(), // 0=Pazar, 5=Cuma
+      currentTimeMin: now.getHours() * 60 + now.getMinutes(),
+      todayStr: `${y}-${m}-${d}`,
+    };
+  }
+
+  function _isScheduledItemActive(item, ctx) {
+    if (!item || !item.aktif) return false;
+
+    if (item.sureDk && item.sureDk > 0 && item.tarihEkle) {
+      const eklenme = new Date(item.tarihEkle).getTime();
+      if ((ctx.nowMs - eklenme) >= (item.sureDk * 60 * 1000)) return false;
+    }
+
+    if (item.tarihBaslangic && ctx.todayStr < item.tarihBaslangic) return false;
+    if (item.tarihBitis && ctx.todayStr > item.tarihBitis) return false;
+
+    if (item.gunler && item.gunler.length > 0 && !item.gunler.includes(ctx.todayDay)) {
+      return false;
+    }
+
+    if (item.zamanBaslangic) {
+      const [bH, bM] = item.zamanBaslangic.split(':').map(Number);
+      if (ctx.currentTimeMin < (bH * 60 + bM)) return false;
+    }
+    if (item.zamanBitis) {
+      const [sH, sM] = item.zamanBitis.split(':').map(Number);
+      if (ctx.currentTimeMin > (sH * 60 + sM)) return false;
+    }
+
+    if (item.tekrar === 'tek-sefer' && item.tarihEkle) {
+      const eklenmeStr = new Date(item.tarihEkle).toISOString().split('T')[0];
+      if (ctx.todayStr > eklenmeStr) return false;
+    }
+
+    return true;
+  }
+
   function getAktifDuyurular() {
     const s = load();
-    const now = new Date();
-    const nowMs = now.getTime();
-    const todayDay = now.getDay(); // 0=Pazar, 5=Cuma
-    const currentH = now.getHours();
-    const currentM = now.getMinutes();
-    const currentTimeMin = currentH * 60 + currentM;
-    const todayStr = now.toISOString().split('T')[0]; // YYYY-MM-DD
+    const ctx = _getScheduleContext();
+    return s.duyurular.filter(d => _isScheduledItemActive(d, ctx));
+  }
 
-    return s.duyurular.filter(d => {
-      if (!d.aktif) return false;
+  // ──────────────────────────────────────────────────────
+  // Afiş (İlan Panosu) yönetimi
+  // ──────────────────────────────────────────────────────
+  function addAfis(afisData) {
+    const s = load();
+    if (!Array.isArray(s.afisler)) s.afisler = [];
+    const yeni = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      baslik: afisData.baslik || 'Cami Afişi',
+      resim: afisData.resim || '',
+      fileName: afisData.fileName || '',
+      gorunum: afisData.gorunum || 'carousel', // carousel | sag-sabit | tam-ekran-sirali | tam-ekran-surekli
+      rozetGoster: !!afisData.rozetGoster,
+      karartmaEngelle: !!afisData.karartmaEngelle,
+      gunler: afisData.gunler || [],
+      zamanBaslangic: afisData.zamanBaslangic || '',
+      zamanBitis: afisData.zamanBitis || '',
+      tarihBaslangic: afisData.tarihBaslangic || '',
+      tarihBitis: afisData.tarihBitis || '',
+      tarihEkle: new Date().toISOString(),
+      sureSaniye: parseInt(afisData.sureSaniye) || 0,
+      aktif: afisData.aktif !== undefined ? !!afisData.aktif : true,
+    };
+    s.afisler.push(yeni);
+    save(s);
+    return yeni;
+  }
 
-      // Eski format desteği (sureDk bazlı)
-      if (d.sureDk && d.sureDk > 0) {
-        const eklenme = new Date(d.tarihEkle).getTime();
-        if ((nowMs - eklenme) >= (d.sureDk * 60 * 1000)) return false;
-      }
+  function updateAfis(id, afisData) {
+    const s = load();
+    if (!Array.isArray(s.afisler)) return null;
+    const idx = s.afisler.findIndex(a => a.id === id);
+    if (idx !== -1) {
+      s.afisler[idx] = {
+        ...s.afisler[idx],
+        ...afisData,
+        sureSaniye: afisData.sureSaniye !== undefined ? (parseInt(afisData.sureSaniye) || 0) : (s.afisler[idx].sureSaniye || 0),
+      };
+      save(s);
+      return s.afisler[idx];
+    }
+    return null;
+  }
 
-      // Tarih aralığı kontrolü
-      if (d.tarihBaslangic && todayStr < d.tarihBaslangic) return false;
-      if (d.tarihBitis && todayStr > d.tarihBitis) return false;
+  function removeAfis(id) {
+    const s = load();
+    if (!Array.isArray(s.afisler)) return null;
+    const target = s.afisler.find(a => a.id === id) || null;
+    s.afisler = s.afisler.filter(a => a.id !== id);
+    save(s);
+    return target;
+  }
 
-      // Gün kontrolü (boş = her gün)
-      if (d.gunler && d.gunler.length > 0) {
-        if (!d.gunler.includes(todayDay)) return false;
-      }
-
-      // Zaman aralığı kontrolü (boş = tüm gün)
-      if (d.zamanBaslangic) {
-        const [bH, bM] = d.zamanBaslangic.split(':').map(Number);
-        const baslangicMin = bH * 60 + bM;
-        if (currentTimeMin < baslangicMin) return false;
-      }
-      if (d.zamanBitis) {
-        const [sH, sM] = d.zamanBitis.split(':').map(Number);
-        const bitisMin = sH * 60 + sM;
-        if (currentTimeMin > bitisMin) return false;
-      }
-
-      // Tek seferlik kontrol (gösterilmişse pasif yap)
-      if (d.tekrar === 'tek-sefer') {
-        const eklenme = new Date(d.tarihEkle);
-        const eklenmeStr = eklenme.toISOString().split('T')[0];
-        if (todayStr > eklenmeStr) return false;
-      }
-
-      return true;
-    });
+  function getAktifAfisler() {
+    const s = load();
+    if (!s.gosterAfis || !Array.isArray(s.afisler)) return [];
+    const ctx = _getScheduleContext();
+    return s.afisler.filter(a => a.resim && _isScheduledItemActive(a, ctx));
   }
 
   // ──────────────────────────────────────────────────────
@@ -354,6 +438,10 @@ const SettingsManager = (() => {
     updateDuyuru,
     removeDuyuru,
     getAktifDuyurular,
+    addAfis,
+    updateAfis,
+    removeAfis,
+    getAktifAfisler,
     // Tek bir ayarı hızlıca güncelle
     set(key, value) {
       const s = load();

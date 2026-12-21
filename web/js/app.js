@@ -174,6 +174,9 @@ const App = (() => {
             let weekPrayer = applySabahLogicList(DataManager.getWeekPrayerTimes(), _settings);
             await CarouselManager.init(_settings, weekPrayer, (slide, idx, total) => {
                 DisplayManager.renderSlide(slide, idx, total);
+                if (!_lastEzanKey && typeof PowerManager !== 'undefined' && typeof PowerManager.check === 'function') {
+                    PowerManager.check();
+                }
             });
         } catch (carouselErr) {
             console.warn('[App] Carousel başlatma hatası (devam ediyor):', carouselErr);

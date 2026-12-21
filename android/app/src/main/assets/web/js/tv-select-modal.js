@@ -294,6 +294,10 @@ class TvSelectModal {
 // Global erişim
 window.TvSelectModal = TvSelectModal;
 window.closeTvModal = () => {
+    if (TvSelectModal.isOpen) {
+        TvSelectModal.close();
+        return;
+    }
     const editModal = document.getElementById('duyuru-edit-modal-backdrop');
     if (editModal && editModal.style.display !== 'none') {
         editModal.style.display = 'none';
@@ -302,7 +306,14 @@ window.closeTvModal = () => {
         }
         return;
     }
-    TvSelectModal.close();
+    const afisModal = document.getElementById('afis-edit-modal-backdrop');
+    if (afisModal && afisModal.style.display !== 'none') {
+        afisModal.style.display = 'none';
+        if (window.AndroidBridge && typeof AndroidBridge.setModalOpen === 'function') {
+            AndroidBridge.setModalOpen(false);
+        }
+        return;
+    }
 };
 
 // DOM yüklendiğinde otomatik başlat

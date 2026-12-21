@@ -177,7 +177,7 @@
             <header class="settings-header">
                 <a href="index.html" class="btn-back" aria-label="Geri">←</a>
                 <h1 data-i18n="ayarlar">⚙️ Ayarlar</h1>
-                <span class="version">v1.0.27</span>
+                <span class="version">v1.0.28</span>
             </header>
 
 
@@ -216,6 +216,35 @@
                         </div>
                         <div class="setting-control">
                             <div id="settings-ilce-container"></div>
+                        </div>
+                    </div>
+
+                    <div class="setting-row">
+                        <span class="setting-icon">🖼️</span>
+                        <div class="setting-info">
+                            <div class="setting-label">Uygulama Logosu (Sol Üst)</div>
+                            <div class="setting-desc">Ekranın sol üst köşesindeki logoyu değiştirin veya gizleyin</div>
+                        </div>
+                        <div class="setting-control">
+                            <select id="s-logo-modu" class="setting-select">
+                                <option value="varsayilan">Varsayılan (Cami TV)</option>
+                                <option value="gizli">Logoyu Gizle</option>
+                                <option value="ozel">Özel Logo Yükle</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="content-sub-settings" id="logo-ozel-ayarlari" style="display:none;">
+                        <div class="sub-setting-row">
+                            <div style="display:flex;align-items:center;gap:10px;">
+                                <div id="logo-onizleme" style="width:48px;height:48px;border-radius:10px;border:1px solid var(--border);background-size:contain;background-repeat:no-repeat;background-position:center;background-color:rgba(0,0,0,0.25);flex-shrink:0;"></div>
+                                <span style="font-size:0.8rem;color:var(--text-muted);">Cami veya dernek logosu (PNG/JPG)</span>
+                            </div>
+                            <div style="display:flex;gap:8px;align-items:center;">
+                                <button type="button" id="btn-logo-sec" class="btn-add" style="font-size:0.82rem;">Logo Seç</button>
+                                <input type="file" id="s-logo-dosya" accept="image/*" style="display:none;">
+                                <button type="button" id="btn-logo-kaldir" class="btn-danger-small" style="font-size:0.75rem;">Kaldır</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -567,6 +596,136 @@
                                 <input type="range" id="s-yazi-camibilgi" min="85" max="250" step="5">
                                 <span class="range-value" id="s-yazi-camibilgi-val">%100</span>
                             </div>
+                        </div>
+                    </div>
+
+                    <!-- ── AFİŞLER (İLAN PANOSU - MODEL A) ──── -->
+                    <div class="setting-row">
+                        <span class="setting-icon">🖼️</span>
+                        <div class="setting-info">
+                            <div class="setting-label">Afişleri Göster (İlan Panosu)</div>
+                            <div class="setting-desc">Diyanet veya cami afişlerini sağ panelde gösterir</div>
+                        </div>
+                        <div class="setting-control">
+                            <label class="toggle-switch"><input type="checkbox" id="s-goster-afis"><span
+                                    class="toggle-slider"></span></label>
+                        </div>
+                    </div>
+                    <div class="content-sub-settings" id="sub-afis" style="display:none;">
+                        <div class="sub-setting-row">
+                            <span>⏱️ Varsayılan Geçiş Süresi</span>
+                            <div class="range-group">
+                                <input type="range" id="s-sure-afis" min="5" max="120" step="5">
+                                <span class="range-value" id="s-sure-afis-val">30s</span>
+                            </div>
+                        </div>
+
+                        <div id="s-afis-list" class="duyuru-list" style="margin-top:8px;">
+                            <div style="text-align:center; padding:12px; color:var(--text-muted); font-size:0.82rem;">
+                                Henüz afiş eklenmedi.
+                            </div>
+                        </div>
+
+                        <div class="duyuru-add-form" style="padding:12px; margin-top:8px; border-top:1px solid var(--border); border-radius:8px; background:rgba(0,0,0,0.14);">
+                            <div style="font-size:0.75rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:var(--accent);margin-bottom:10px;">+ Yeni Afiş Yükle (Resim veya PDF)</div>
+
+                            <div style="margin-bottom:8px;">
+                                <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:4px;">Afiş Başlığı (İsteğe Bağlı)</label>
+                                <input type="text" id="s-afis-baslik" class="setting-input" placeholder="Ör: Diyanet Ramazan Afişi" style="width:100%;max-width:none;">
+                            </div>
+
+                            <!-- Dosya Seçimi -->
+                            <div style="margin-bottom:8px; display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+                                <button type="button" id="btn-afis-dosya-sec" class="btn-add" style="font-size:0.82rem;">📎 Resim veya PDF Seç</button>
+                                <input type="file" id="s-afis-dosya" accept="image/*,application/pdf,.pdf" style="display:none;">
+                                <span id="s-afis-dosya-adi" style="font-size:0.78rem; color:var(--text-muted); flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Dosya seçilmedi (JPG, PNG, PDF)</span>
+                            </div>
+
+                            <div id="s-afis-pdf-allpages-wrap" style="display:none; margin-bottom:8px;">
+                                <label style="display:flex; align-items:center; gap:8px; font-size:0.78rem; color:var(--text-secondary); cursor:pointer;">
+                                    <input type="checkbox" id="s-afis-pdf-allpages" checked>
+                                    <span>Çok sayfalı PDF ise tüm sayfaları ayrı afiş olarak ekle</span>
+                                </label>
+                            </div>
+
+                            <!-- Gösterim Modu -->
+                            <div class="sub-setting-row" style="padding:6px 0;">
+                                <span>📺 Gösterim Modu</span>
+                                <select id="s-afis-gorunum" class="setting-select">
+                                    <option value="carousel">Sağ Panel (Döngüde)</option>
+                                    <option value="sag-sabit">Sağ Panel (Sabit)</option>
+                                    <option value="tam-ekran-sirali">Tam Ekran (Döngüde)</option>
+                                    <option value="tam-ekran-surekli">Tam Ekran (Sabit)</option>
+                                </select>
+                            </div>
+
+                            <div style="margin:6px 0 6px; display:flex; flex-direction:column; gap:6px;">
+                                <label style="display:flex; align-items:center; gap:8px; font-size:0.78rem; color:var(--text-secondary); cursor:pointer;">
+                                    <input type="checkbox" id="s-afis-rozet">
+                                    <span>Üstte başlık rozeti ve slayt numarası göster</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:8px; font-size:0.78rem; color:var(--text-secondary); cursor:pointer;">
+                                    <input type="checkbox" id="s-afis-karartma-engelle">
+                                    <span>☀️ Bu afiş ekranda gösterilirken ekran kararmasını durdur</span>
+                                </label>
+                            </div>
+
+                            <!-- Özel Süre / Zaman / Tarih Anahtarı -->
+                            <div style="margin-bottom:8px; padding-top:8px; border-top:1px dashed var(--border);">
+                                <label style="display:flex; align-items:center; gap:8px; font-size:0.8rem; color:var(--text-primary); font-weight:600; cursor:pointer;">
+                                    <input type="checkbox" id="s-afis-zaman-ozel">
+                                    <span>📅 Özel süre, gün, saat veya tarih aralığı belirle</span>
+                                </label>
+                                <div style="font-size:0.7rem; color:var(--text-muted); margin-left:24px; margin-top:2px;">İşaretli değilse yukarıdaki genel süreyle her gün ve her saat süresiz gösterilir.</div>
+                            </div>
+
+                            <div id="s-afis-zaman-panel" style="display:none; margin-bottom:10px; padding:10px; border-radius:8px; background:rgba(0,0,0,0.18); border:1px solid var(--border);">
+                                <!-- Özel Süre Slider -->
+                                <div class="sub-setting-row" id="s-afis-sure-wrap" style="padding:2px 0 8px; margin-bottom:6px; border-bottom:1px solid var(--border);">
+                                    <span>⏱️ Bu Afişe Özel Süre</span>
+                                    <div class="range-group">
+                                        <input type="range" id="s-afis-sure" min="0" max="180" step="5" value="0">
+                                        <span class="range-value" id="s-afis-sure-val" style="min-width:44px;">Genel</span>
+                                    </div>
+                                </div>
+
+                                <!-- Gün Seçimi -->
+                                <div style="margin-bottom:8px;">
+                                    <label style="font-size:0.75rem;color:var(--text-muted);margin-bottom:4px;display:block;">Gösterilecek Günler (boş = her gün)</label>
+                                    <div id="s-afis-gunler" style="display:flex;gap:4px;flex-wrap:wrap;">
+                                        <label class="day-chip"><input type="checkbox" value="1"><span>Pzt</span></label>
+                                        <label class="day-chip"><input type="checkbox" value="2"><span>Sal</span></label>
+                                        <label class="day-chip"><input type="checkbox" value="3"><span>Çar</span></label>
+                                        <label class="day-chip"><input type="checkbox" value="4"><span>Per</span></label>
+                                        <label class="day-chip"><input type="checkbox" value="5"><span>Cum</span></label>
+                                        <label class="day-chip"><input type="checkbox" value="6"><span>Cmt</span></label>
+                                        <label class="day-chip"><input type="checkbox" value="0"><span>Paz</span></label>
+                                    </div>
+                                </div>
+
+                                <!-- Zaman ve Tarih Aralığı -->
+                                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                                    <div>
+                                        <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:2px;">Başlangıç Saati</label>
+                                        <input type="time" id="s-afis-zaman-baslangic" class="setting-time" style="width:100%;">
+                                    </div>
+                                    <div>
+                                        <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:2px;">Bitiş Saati</label>
+                                        <input type="time" id="s-afis-zaman-bitis" class="setting-time" style="width:100%;">
+                                    </div>
+                                    <div>
+                                        <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:2px;">Başlangıç Tarihi</label>
+                                        <input type="date" id="s-afis-tarih-baslangic" class="setting-time" style="width:100%;">
+                                    </div>
+                                    <div>
+                                        <label style="font-size:0.75rem;color:var(--text-muted);display:block;margin-bottom:2px;">Bitiş Tarihi (Otomatik Kalkar)</label>
+                                        <input type="date" id="s-afis-tarih-bitis" class="setting-time" style="width:100%;">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="s-afis-upload-status" style="font-size:0.8rem;min-height:18px;margin-bottom:6px;text-align:center;"></div>
+                            <button type="button" id="s-afis-ekle" class="btn-add" style="width:100%;">🖼️ Afişi Ekle ve Yayınla</button>
                         </div>
                     </div>
 
@@ -1495,6 +1654,110 @@
             <div style="display:flex; gap:10px; padding:14px 20px; border-top:1px solid var(--border, #2a3e52); background:rgba(0,0,0,0.25);">
                 <button id="m-duyuru-btn-save" class="btn-add" style="flex:2;">💾 Değişiklikleri Kaydet</button>
                 <button id="m-duyuru-btn-cancel" class="btn-danger-small" style="flex:1;">İptal</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ════════════════════════════════════════════════════
+         BAĞIMSIZ AFİŞ DÜZENLEME MODALI
+         ════════════════════════════════════════════════════ -->
+    <div id="afis-edit-modal-backdrop" class="tv-modal-backdrop" style="display:none; z-index:99998;">
+        <div class="tv-modal-box" role="dialog" aria-modal="true" style="max-width:560px; max-height:92vh; padding:0; overflow:hidden; display:flex; flex-direction:column;">
+            <div class="tv-modal-header" style="display:flex; align-items:center; justify-content:space-between; padding:16px 20px; border-bottom:1px solid var(--border, #2a3e52); background:rgba(255,255,255,0.03);">
+                <div class="tv-modal-title" style="font-size:1.05rem; margin:0;">🖼️ Afiş Düzenle</div>
+                <button id="m-afis-btn-close" aria-label="Kapat" style="background:transparent; border:none; color:var(--text-muted); font-size:1.4rem; cursor:pointer; padding:4px 8px;">✕</button>
+            </div>
+
+            <div style="padding:20px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:12px;">
+                <div style="display:flex; align-items:center; gap:14px;">
+                    <img id="m-afis-preview" src="" alt="Afiş Önizleme" style="width:72px; height:96px; object-fit:contain; border-radius:8px; border:1px solid var(--border); background:rgba(0,0,0,0.3); flex-shrink:0;">
+                    <div style="flex:1; display:flex; flex-direction:column; gap:8px;">
+                        <div>
+                            <label style="font-size:0.78rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:4px;">Afiş Başlığı</label>
+                            <input type="text" id="m-afis-baslik" class="setting-input" style="width:100%; max-width:none;">
+                        </div>
+                        <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--text-primary); cursor:pointer;">
+                            <input type="checkbox" id="m-afis-aktif">
+                            <span>Yayında (Aktif)</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="sub-setting-row" style="padding:4px 0;">
+                    <span>📺 Gösterim Modu</span>
+                    <select id="m-afis-gorunum" class="setting-select">
+                        <option value="carousel">Sağ Panel (Döngüde)</option>
+                        <option value="sag-sabit">Sağ Panel (Sabit)</option>
+                        <option value="tam-ekran-sirali">Tam Ekran (Döngüde)</option>
+                        <option value="tam-ekran-surekli">Tam Ekran (Sabit)</option>
+                    </select>
+                </div>
+
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:0.8rem; color:var(--text-secondary); cursor:pointer;">
+                        <input type="checkbox" id="m-afis-rozet">
+                        <span>Üstte başlık rozeti ve slayt numarası göster</span>
+                    </label>
+                    <label style="display:flex; align-items:center; gap:8px; font-size:0.8rem; color:var(--text-secondary); cursor:pointer;">
+                        <input type="checkbox" id="m-afis-karartma-engelle">
+                        <span>☀️ Bu afiş ekranda gösterilirken ekran kararmasını durdur</span>
+                    </label>
+                </div>
+
+                <div style="padding-top:6px; border-top:1px dashed var(--border);">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; color:var(--text-primary); font-weight:600; cursor:pointer;">
+                        <input type="checkbox" id="m-afis-zaman-ozel">
+                        <span>📅 Özel süre, gün, saat veya tarih aralığı belirle</span>
+                    </label>
+                    <div style="font-size:0.72rem; color:var(--text-muted); margin-left:24px; margin-top:2px;">İşaretli değilse genel geçiş süresiyle her gün ve her saat süresiz gösterilir.</div>
+                </div>
+
+                <div id="m-afis-zaman-panel" style="display:none; flex-direction:column; gap:10px; padding:12px; border-radius:8px; background:rgba(0,0,0,0.18); border:1px solid var(--border);">
+                    <div class="sub-setting-row" id="m-afis-sure-wrap" style="padding:2px 0 8px; border-bottom:1px solid var(--border);">
+                        <span>⏱️ Bu Afişe Özel Süre</span>
+                        <div class="range-group">
+                            <input type="range" id="m-afis-sure" min="0" max="180" step="5" value="0">
+                            <span class="range-value" id="m-afis-sure-val" style="min-width:44px;">Genel</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label style="font-size:0.78rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:6px;">Gösterilecek Günler (boş = her gün)</label>
+                        <div id="m-afis-gunler" style="display:flex; gap:6px; flex-wrap:wrap;">
+                            <label class="day-chip"><input type="checkbox" value="1"><span>Pzt</span></label>
+                            <label class="day-chip"><input type="checkbox" value="2"><span>Sal</span></label>
+                            <label class="day-chip"><input type="checkbox" value="3"><span>Çar</span></label>
+                            <label class="day-chip"><input type="checkbox" value="4"><span>Per</span></label>
+                            <label class="day-chip"><input type="checkbox" value="5"><span>Cum</span></label>
+                            <label class="day-chip"><input type="checkbox" value="6"><span>Cmt</span></label>
+                            <label class="day-chip"><input type="checkbox" value="0"><span>Paz</span></label>
+                        </div>
+                    </div>
+
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <div>
+                            <label style="font-size:0.78rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:4px;">Başlangıç Saati</label>
+                            <input type="time" id="m-afis-zaman-baslangic" class="setting-time" style="width:100%;">
+                        </div>
+                        <div>
+                            <label style="font-size:0.78rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:4px;">Bitiş Saati</label>
+                            <input type="time" id="m-afis-zaman-bitis" class="setting-time" style="width:100%;">
+                        </div>
+                        <div>
+                            <label style="font-size:0.78rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:4px;">Başlangıç Tarihi</label>
+                            <input type="date" id="m-afis-tarih-baslangic" class="setting-time" style="width:100%;">
+                        </div>
+                        <div>
+                            <label style="font-size:0.78rem; font-weight:600; color:var(--text-muted); display:block; margin-bottom:4px;">Bitiş Tarihi (Otomatik Kalkar)</label>
+                            <input type="date" id="m-afis-tarih-bitis" class="setting-time" style="width:100%;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:10px; padding:14px 20px; border-top:1px solid var(--border, #2a3e52); background:rgba(0,0,0,0.25);">
+                <button id="m-afis-btn-save" class="btn-add" style="flex:2;">💾 Değişiklikleri Kaydet</button>
+                <button id="m-afis-btn-cancel" class="btn-danger-small" style="flex:1;">İptal</button>
             </div>
         </div>
     </div>

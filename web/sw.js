@@ -4,7 +4,7 @@
  * Tüm statik dosyaları önbelleğe alır.
  */
 
-const CACHE_NAME = 'cami-tv-v1.0.27';
+const CACHE_NAME = 'cami-tv-v1.0.28';
 
 const STATIC_FILES = [
     './',

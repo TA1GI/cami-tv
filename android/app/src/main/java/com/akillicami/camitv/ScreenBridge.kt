@@ -33,7 +33,7 @@ class ScreenBridge(private val activity: Activity) {
     fun isAvailable(): Boolean = true
 
     @JavascriptInterface
-    fun getVersion(): String = "1.0.27"
+    fun getVersion(): String = "1.0.28"
 
     // ─── Otomatik Başlatma (Boot) ──────────────────────────
 
@@ -61,6 +61,31 @@ class ScreenBridge(private val activity: Activity) {
     fun isDefaultPin(): Boolean {
         val prefs = activity.getSharedPreferences("cami_tv_prefs", Context.MODE_PRIVATE)
         return prefs.getString("settings_pin", "123456") == "123456"
+    }
+
+    // ─── Afiş (Resim & PDF) Depolama ───────────────────────
+
+    @JavascriptInterface
+    fun savePosterBase64(base64Data: String, fileName: String, mimeType: String, allPages: Boolean): String {
+        return try {
+            val rawB64 = if (base64Data.contains(",")) base64Data.substringAfter(",") else base64Data
+            val bytes = android.util.Base64.decode(rawB64, android.util.Base64.DEFAULT)
+            val items = PosterHelper.savePosterFromBytes(activity, bytes, mimeType, fileName, allPages)
+            org.json.JSONObject().apply {
+                put("ok", true)
+                put("items", items)
+            }.toString()
+        } catch (e: Exception) {
+            org.json.JSONObject().apply {
+                put("ok", false)
+                put("error", e.message ?: "Kayıt hatası")
+            }.toString()
+        }
+    }
+
+    @JavascriptInterface
+    fun deletePosterFile(fileName: String) {
+        PosterHelper.deletePosterFile(activity, fileName)
     }
 
     // ─── Ekran aç/kapat ────────────────────────────────────

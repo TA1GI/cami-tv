@@ -257,6 +257,22 @@
     display: flex;
 }
 
+#pt-cenaze-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 90;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #0d0d14, #14141f);
+    padding: 20px;
+}
+
+#pt-cenaze-overlay.active {
+    display: flex;
+}
+
 #pt-ezan-overlay .ezan-icon {
     font-size: calc(var(--font-scale) * 3rem);
 }
