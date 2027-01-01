@@ -115,10 +115,11 @@ const DataManager = (() => {
         return ilce
             .replace(/Ç/g, 'C').replace(/ç/g, 'C')
             .replace(/Ğ/g, 'G').replace(/ğ/g, 'G')
-            .replace(/İ/g, 'I').replace(/ı/g, 'I')
+            .replace(/İ/g, 'I').replace(/ı/g, 'I').replace(/i/g, 'I')
             .replace(/Ö/g, 'O').replace(/ö/g, 'O')
             .replace(/Ş/g, 'S').replace(/ş/g, 'S')
             .replace(/Ü/g, 'U').replace(/ü/g, 'U')
+            .replace(/[^A-Za-z0-9]/g, '')
             .toUpperCase();
     }
 
@@ -387,14 +388,16 @@ const DataManager = (() => {
         today.setHours(0, 0, 0, 0);
 
         for (const entry of _prayerData) {
-            const hicri = entry.hicriTarih || '';
-            // 1 Şevval (Ramazan) veya 10 Zilhicce (Kurban)
-            if (hicri.includes('1 Şevval') || hicri.includes('10 Zilhicce')) {
+            const hicri = (entry.hicriTarih || '').trim();
+            // Tam gün eşleşmesi: 1 Şevval (Ramazan) veya 10 Zilhicce (Kurban) — 11/21 Şevval çakışmasını önler
+            const isRamazanBayrami = /^1\s+Şevval\b/.test(hicri);
+            const isKurbanBayrami = /^10\s+Zilhicce\b/.test(hicri);
+            if (isRamazanBayrami || isKurbanBayrami) {
                 const bayramDate = _parseMiladiDate(entry.miladiTarih);
                 if (bayramDate && bayramDate >= today) {
                     const diffDays = Math.round((bayramDate - today) / (1000 * 60 * 60 * 24));
                     return {
-                        tip: hicri.includes('1 Şevval') ? 'ramazan' : 'kurban',
+                        tip: isRamazanBayrami ? 'ramazan' : 'kurban',
                         tarih: entry.miladiTarih,
                         kalanGun: diffDays
                     };
@@ -465,8 +468,8 @@ const DataManager = (() => {
         const remainingDays = getRemainingDays();
         const bayramInfo = getDaysToUpcomingBayram();
 
-        // Bayram güncelleme şartı: Bayrama 4 gün veya daha az var ve son 24 saatte bayram verisi çekilmemişse (veya force)
-        const shouldUpdateBayram = force || (bayramInfo && bayramInfo.kalanGun <= 4 && (now - lastBayramCheck > oneDayMs));
+        // Bayram güncelleme şartı: Bayrama 7 gün veya daha az var ve son 24 saatte bayram verisi çekilmemişse (veya force)
+        const shouldUpdateBayram = force || (bayramInfo && bayramInfo.kalanGun <= 7 && (now - lastBayramCheck > oneDayMs));
 
         // Vakit güncelleme şartı: 30 gün dolmuşsa VEYA eldeki veri < 365 gün kalmışsa (Ekim tamponu) VEYA force
         const shouldUpdatePrayer = force || (now - lastCheck > thirtyDaysMs) || (remainingDays < 365);
