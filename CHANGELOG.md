@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü
 
+## v1.0.29 (2027-01-01)
+### Hicri Bayram Günü Tam Eşleşmesi & Boşluklu İlçe Dosya Adı Düzeltmesi
+- **Tam Gün Hicri Bayram Eşleşmesi (`getDaysToUpcomingBayram`):** `1 Şevval` ve `10 Zilhicce` kontrolleri tam kelime/satır başı eşleşmesine (`/^1\s+Şevval\b/`, `/^10\s+Zilhicce\b/`) çekilerek `11 Şevval` ve `21 Şevval` günlerinin yanlış eşleşmesi giderildi.
+- **Boşluklu & Özel Karakterli İlçe Adları (`convertToFilename`):** `19 Mayıs` ve `Karadeniz Ereğli` gibi boşluklu ilçe adları ile küçük `i` harfi dönüşümü düzeltildi (`19MAYIS`, `KARADENIZEREGLI`).
+- **Bayram Güncelleme Penceresi:** Bayram verisi periyodik kontrol penceresi bayrama `7` gün kala çalışacak şekilde genişletildi.
+- **Sürüm Güncellemesi:** Tüm sürüm sabitleri (`build.gradle` versionCode: 32, versionName: `1.0.29`, `ScreenBridge.kt`, `settings.html`, `sw.js`) `1.0.29` olarak senkronize edildi.
+
 ## v1.0.28 (2026-12-21)
 ### Diyanet & Cami Afiş Panosu (Resim + PDF) ve Sol Üst Logo Yönetimi
 - **Sağ Panel & Tam Ekran Afiş Panosu (`🖼️ Afişler`):** Diyanet ve cami duyuru afişlerini telefondan QR ayarlar arayüzüyle yükleyip TV'de gösterme özelliği eklendi.
